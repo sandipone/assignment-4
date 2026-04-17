@@ -1,0 +1,48 @@
+from google.colab import files
+uploaded = files.upload()
+
+from pyspark import SparkContext
+
+sc = SparkContext("local", "PageRank")
+
+lines = sc.textFile("small.txt")
+n = 100
+
+lines = sc.textFile("whole.txt")
+n = 1000
+
+edges = lines.map(lambda x: tuple(map(int, x.split()))) \
+             .distinct()
+
+links = edges.groupByKey().mapValues(list)
+
+
+ranks = links.mapValues(lambda _: 1.0 / n)
+
+beta = 0.8
+iterations = 40
+
+for i in range(iterations):
+
+    # Distribute rank to neighbors
+    contributions = links.join(ranks).flatMap(
+        lambda x: [(dest, x[1][1] / len(x[1][0])) for dest in x[1][0]]
+    )
+
+    # Sum contributions and apply PageRank formula
+    ranks = contributions.reduceByKey(lambda a, b: a + b) \
+        .mapValues(lambda rank: (1 - beta) / n + beta * rank)
+
+top5 = ranks.takeOrdered(5, key=lambda x: -x[1])
+
+bottom5 = ranks.takeOrdered(5, key=lambda x: x[1])
+
+print("Top 5 nodes (Highest PageRank):")
+for node, rank in top5:
+    print(f"Node {node}: {rank}")
+
+print("\nBottom 5 nodes (Lowest PageRank):")
+for node, rank in bottom5:
+    print(f"Node {node}: {rank}")
+
+sc.stop()
