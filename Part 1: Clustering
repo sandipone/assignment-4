@@ -1,0 +1,112 @@
+from google.colab import files
+uploaded = files.upload()
+
+def squared_distance(a, b):
+    return sum((x - y) ** 2 for x, y in zip(a, b))
+
+from pyspark.mllib.linalg import Vectors
+
+def readVectorsSeq(filename):
+    points = []
+    with open(filename, "r") as f:
+        for line in f:
+            values = list(map(float, line.strip().split(",")))
+            
+            # REMOVE last column (label)
+            features = values[:-1]
+            
+            points.append(Vectors.dense(features))
+    
+    return points
+
+!pip install pyspark
+import random
+from pyspark.mllib.linalg import Vectors
+
+def kcenter(P, k):
+    C = []
+    
+    # Step 1: pick random point
+    C.append(random.choice(P))
+    
+    # Step 2: repeat
+    for _ in range(1, k):
+        farthest_point = None
+        max_dist = -1
+        
+        for p in P:
+            # distance to closest center
+            dist = min(squared_distance(p, c) for c in C)
+            
+            if dist > max_dist:
+                max_dist = dist
+                farthest_point = p
+        
+        C.append(farthest_point)
+    
+    return C
+
+import random
+
+def kmeansPP(P, k):
+    C = []
+    
+    # Step 1: random first center
+    C.append(random.choice(P))
+    
+    for _ in range(1, k):
+        distances = []
+        
+        for p in P:
+            dist = min(squared_distance(p, c) for c in C)
+            distances.append(dist)
+        
+        total = sum(distances)
+        
+        # probability distribution
+        probs = [d / total for d in distances]
+        
+        # choose next center
+        r = random.random()
+        cumulative = 0
+        
+        for i, p in enumerate(P):
+            cumulative += probs[i]
+            if r <= cumulative:
+                C.append(p)
+                break
+    
+    return C
+
+
+def kmeansObj(P, C):
+    total = 0
+    
+    for p in P:
+        dist = min(squared_distance(p, c) for c in C)
+        total += dist
+    
+    return total / len(P)
+import time
+
+if __name__ == "__main__":
+    
+    filename = "spambase.data"
+    k = 10
+    k1 = 20
+
+    P = readVectorsSeq(filename)
+
+    # 1️⃣ kcenter
+    start = time.time()
+    C1 = kcenter(P, k)
+    print("kcenter time:", time.time() - start)
+
+    # 2️⃣ kmeans++
+    C2 = kmeansPP(P, k)
+    print("kmeans++ objective:", kmeansObj(P, C2))
+
+    # 3️⃣ coreset experiment
+    X = kcenter(P, k1)
+    C3 = kmeansPP(X, k)
+    print("coreset objective:", kmeansObj(P, C3))
